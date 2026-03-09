@@ -150,3 +150,21 @@ tool_output/
 
 # Gradio runtime
 .gradio/
+
+# Common Lisp
+*.fasl
+*.fas
+*.lib
+*.lx64fsl
+*.dx64fsl
+*.wx64fsl
+*.ufsl
+*.abcl
+*.dfsl
+*.d64fsl
+*.p64fsl
+*.lx32fsl
+*.dx32fsl
+*~
+\#*\#
+.#*
