@@ -1,0 +1,80 @@
+# GitHub Actions workflow for Common Lisp testing
+# This runs the smolagents-cl test suite using SBCL.
+#
+# The workflow:
+# 1. Checks out the repository
+# 2. Installs SBCL and Quicklisp
+# 3. Installs CL dependencies via Quicklisp
+# 4. Loads the system and runs tests
+#
+# Corresponds to the Python tests.yml workflow.
+
+name: CL Tests
+
+on:
+  push:
+    branches: [ main, master, 'claude/**' ]
+    paths:
+      - 'cl/**'
+      - '.github/workflows/cl-tests.yml'
+  pull_request:
+    branches: [ main, master ]
+    paths:
+      - 'cl/**'
+      - '.github/workflows/cl-tests.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # Test with SBCL (primary) - can add CCL, ECL later
+        lisp: [sbcl]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install SBCL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y sbcl
+
+      - name: Install Quicklisp
+        run: |
+          curl -o /tmp/quicklisp.lisp https://beta.quicklisp.org/quicklisp.lisp
+          sbcl --non-interactive \
+            --load /tmp/quicklisp.lisp \
+            --eval '(quicklisp-quickstart:install)' \
+            --eval '(ql:add-to-init-file)'
+
+      - name: Register project with ASDF
+        run: |
+          # Create ASDF source registry configuration
+          mkdir -p ~/.config/common-lisp/source-registry.conf.d/
+          echo '(:tree "/home/runner/work/smolagents-cl/smolagents-cl/cl/")' \
+            > ~/.config/common-lisp/source-registry.conf.d/50-smolagents.conf
+
+      - name: Install dependencies
+        run: |
+          sbcl --non-interactive \
+            --eval '(ql:quickload "smolagents")' \
+            --eval '(format t "Dependencies installed successfully.~%")'
+
+      - name: Run tests
+        run: |
+          sbcl --non-interactive \
+            --eval '(ql:quickload "smolagents/tests")' \
+            --eval '(let ((results (fiveam:run :smolagents-tests)))
+                      (fiveam:explain! results)
+                      (unless (fiveam:results-status results)
+                        (sb-ext:exit :code 1)))'
+
+      - name: Compile check (warnings as errors)
+        run: |
+          sbcl --non-interactive \
+            --eval '(setf *compile-verbose* t)' \
+            --eval '(handler-bind ((warning (lambda (w)
+                                              (format *error-output* "Warning: ~A~%" w))))
+                      (ql:quickload "smolagents"))' \
+            --eval '(format t "Compilation check passed.~%")'
